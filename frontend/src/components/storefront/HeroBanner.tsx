@@ -1,7 +1,6 @@
 import React from 'react';
 import { Banner } from '../../types';
 import { Sparkles, ShieldCheck, Award, Star } from 'lucide-react';
-const heroImageDefault = 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=1000&q=85';
 
 interface Props {
   banner?: Banner;
@@ -9,7 +8,7 @@ interface Props {
 }
 
 export const HeroBanner: React.FC<Props> = ({ banner, onCtaClick }) => {
-  const displayImage = banner?.desktopImage || heroImageDefault;
+  const displayImage = banner?.desktopImage || banner?.imageUrl;
 
   return (
     <section className="relative overflow-hidden bg-gradient-to-b from-[#F2F6F3] via-[#EAEFEA] to-[#F7F5F0] border-b border-[#D8E2D8]">
@@ -89,13 +88,19 @@ export const HeroBanner: React.FC<Props> = ({ banner, onCtaClick }) => {
               {/* Soft backdrop glow */}
               <div className="absolute inset-0 bg-white/60 backdrop-blur-md rounded-3xl border border-white/80 shadow-xl" />
               
-              <img
-                src={displayImage}
-                alt="PURELIS Clean Skincare Trio on Stone Podium"
-                className="relative z-10 w-full h-auto max-h-[420px] sm:max-h-[480px] object-contain drop-shadow-xl rounded-2xl transform hover:scale-[1.02] transition-transform duration-500"
-                loading="eager"
-                referrerPolicy="no-referrer"
-              />
+              {displayImage ? (
+                <img
+                  src={displayImage}
+                  alt={banner?.title || 'PURELIS botanical collection'}
+                  className="relative z-10 w-full h-auto max-h-[420px] sm:max-h-[480px] object-contain drop-shadow-xl rounded-2xl transform hover:scale-[1.02] transition-transform duration-500"
+                  loading="eager"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="relative z-10 min-h-[280px] sm:min-h-[420px] w-full rounded-2xl bg-gradient-to-br from-[#DCE9DE] to-[#F5F0E6] flex items-center justify-center">
+                  <span className="font-serif text-2xl text-[#1C3829]">PURELIS</span>
+                </div>
+              )}
             </div>
           </div>
 
