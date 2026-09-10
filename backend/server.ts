@@ -5,6 +5,9 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { attachUser } from './middleware/auth.js';
+import { clerkMiddleware } from '@clerk/express';
+import { publishableKeyFromHost } from '@clerk/shared/keys';
+import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from './middlewares/clerkProxyMiddleware.js';
 import adminRoutes from './routes/admin.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import catalogRoutes from './routes/catalog.routes.js';
@@ -21,8 +24,15 @@ const frontendOrigin = process.env.FRONTEND_URL || `http://localhost:${port}`;
 const distPath = path.resolve(__dirname, '../dist');
 
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }));
+app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(cors({ origin: frontendOrigin, credentials: true }));
 app.use(cookieParser());
+app.use(clerkMiddleware((req) => ({
+  publishableKey: publishableKeyFromHost(
+    getClerkProxyHost(req) ?? '',
+    process.env.CLERK_PUBLISHABLE_KEY,
+  ),
+})));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(attachUser);

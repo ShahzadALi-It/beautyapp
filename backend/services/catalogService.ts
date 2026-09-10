@@ -162,17 +162,91 @@ export async function createOrder(input: Record<string, unknown>) {
   const orderNumber = String(input.orderNumber || Math.floor(100000 + Math.random() * 900000));
   const customerEmail = String(input.customerEmail || input.email || '');
   const totalAmount = Number(input.totalAmount || input.grandTotal || 0);
+  if (!customerEmail || !Array.isArray(input.items) || input.items.length === 0) throw new Error('A customer email and at least one item are required');
+  const paymentIntentId = input.stripePaymentIntentId || input.paymentIntentId;
+  if (!paymentIntentId || typeof paymentIntentId !== 'string') throw new Error('A confirmed payment is required');
   const [row] = await db.insert(orders).values({
     id,
     orderNumber,
     userId: input.userId || input.customerId ? String(input.userId || input.customerId) : null,
     customerEmail,
     totalAmountCents: Math.round(totalAmount * 100),
-    status: String(input.status || 'paid'),
+    status: 'paid',
     fulfillmentStatus: String(input.fulfillmentStatus || 'unfulfilled'),
-    data: { ...input, id, orderNumber, customerEmail },
+    data: { ...input, id, orderNumber, customerEmail, stripePaymentIntentId: paymentIntentId },
   }).returning();
   return withId(row);
+}
+
+export async function calculateOrderTotals(input: {
+  items: Array<{ productId?: string; variantId?: string; quantity?: number }>;
+  couponCode?: string;
+  shippingMethod?: string;
+}) {
+  if (!Array.isArray(input.items) || input.items.length === 0) throw new Error('Your cart is empty');
+  const settings = await getSettings() as Record<string, any>;
+  const normalizedItems = [];
+  let subtotal = 0;
+
+  for (const item of input.items) {
+    const product = await getProduct(String(item.productId || '')) as Record<string, any> | null;
+    const quantity = Math.floor(Number(item.quantity));
+    if (!product || !Number.isInteger(quantity) || quantity < 1) throw new Error('One or more cart items are invalid');
+    if (quantity > product.stockQuantity) throw new Error(`${product.name} does not have enough stock`);
+
+    const variant = Array.isArray(product.variants)
+      ? product.variants.find((candidate: any) => candidate.id === item.variantId)
+      : undefined;
+    const unitPrice = Number(variant?.salePrice ?? variant?.price ?? product.salePrice ?? product.price ?? 0);
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error(`Invalid price for ${product.name}`);
+    const totalPrice = Number((unitPrice * quantity).toFixed(2));
+    subtotal += totalPrice;
+    normalizedItems.push({
+      productId: product.id,
+      productName: product.name,
+      productImage: product.images?.[0],
+      sku: variant?.sku || product.sku,
+      variantId: variant?.id,
+      variantName: variant?.name,
+      quantity,
+      unitPrice,
+      totalPrice,
+    });
+  }
+
+  let coupon: any = null;
+  let discountAmount = 0;
+  if (input.couponCode) {
+    const coupons = await listEntity('coupons');
+    coupon = coupons.find((candidate: any) =>
+      candidate.code?.toLowerCase() === input.couponCode!.trim().toLowerCase()
+      && candidate.isActive !== false
+      && candidate.status !== 'inactive',
+    );
+    if (!coupon) throw new Error('Coupon code is no longer valid');
+    discountAmount = coupon.discountType === 'percentage'
+      ? subtotal * (Number(coupon.discountValue || 0) / 100)
+      : Number(coupon.discountValue || 0);
+    discountAmount = Math.min(subtotal, Math.max(0, Number(discountAmount.toFixed(2))));
+  }
+
+  const freeShippingThreshold = Number(settings.freeShippingThreshold || 50);
+  const standardShippingFee = Number(settings.standardShippingFee || 8);
+  const shippingAmount = input.shippingMethod === 'express'
+    ? 14.99
+    : subtotal >= freeShippingThreshold ? 0 : standardShippingFee;
+  const taxRatePercentage = Number(settings.taxRatePercentage || 7.5);
+  const taxAmount = Number(((Math.max(0, subtotal - discountAmount) * taxRatePercentage) / 100).toFixed(2));
+  const totalAmount = Number((Math.max(0, subtotal - discountAmount) + shippingAmount + taxAmount).toFixed(2));
+  return {
+    items: normalizedItems,
+    subtotal: Number(subtotal.toFixed(2)),
+    discountAmount,
+    shippingAmount,
+    taxAmount,
+    totalAmount,
+    couponCode: coupon?.code,
+  };
 }
 
 export async function updateOrder(id: string, updates: Record<string, unknown>) {

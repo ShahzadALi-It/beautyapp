@@ -28,7 +28,7 @@ import { AboutPage } from './pages/storefront/AboutPage';
 import { BlogPage } from './pages/storefront/BlogPage';
 import { BlogPostPage } from './pages/storefront/BlogPostPage';
 import { ContactPage } from './pages/storefront/ContactPage';
-import { AuthPages } from './pages/storefront/AuthPages';
+import { AuthCallback, AuthPages } from './pages/storefront/AuthPages';
 import { PolicyPages } from './pages/storefront/PolicyPages';
 
 // Admin Portal
@@ -53,8 +53,12 @@ export const App: React.FC = () => {
 
   // Navigation State
   const [currentRoute, setCurrentRoute] = useState<string>(() => {
-    const hash = window.location.hash.replace('#', '') || '/';
-    return hash;
+    const legacyHash = window.location.hash.replace(/^#/, '');
+    if (legacyHash) {
+      window.history.replaceState({}, '', legacyHash);
+      return legacyHash;
+    }
+    return `${window.location.pathname}${window.location.search}` || '/';
   });
 
   // Admin sub-tab
@@ -75,18 +79,19 @@ export const App: React.FC = () => {
 
   // Sync hash routing
   useEffect(() => {
-    const handleHashChange = () => {
-      const hash = window.location.hash.replace('#', '') || '/';
-      setCurrentRoute(hash);
+    const handlePopState = () => {
+      setCurrentRoute(`${window.location.pathname}${window.location.search}` || '/');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   const navigate = (path: string) => {
-    window.location.hash = `#${path}`;
+    window.history.pushState({}, '', path);
+    setCurrentRoute(path);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const loadInitialData = async () => {
@@ -145,6 +150,10 @@ export const App: React.FC = () => {
   const orderConfirmId = isOrderConfirmation ? pathPart.replace('/order-confirmation/', '') : '';
 
   const isAdminRoute = pathPart.startsWith('/admin');
+
+  if (pathPart === '/auth/callback') {
+    return <AuthCallback />;
+  }
 
   // Handle Admin Portal Route
   if (isAdminRoute) {
@@ -351,13 +360,13 @@ export const App: React.FC = () => {
         )}
 
         {/* Auth Pages */}
-        {currentRoute === '/login' && (
+        {(pathPart === '/login' || pathPart === '/sign-in') && (
           <AuthPages mode="login" onNavigate={navigate} />
         )}
-        {currentRoute === '/register' && (
+        {(pathPart === '/register' || pathPart === '/sign-up') && (
           <AuthPages mode="register" onNavigate={navigate} />
         )}
-        {currentRoute === '/forgot-password' && (
+        {pathPart === '/forgot-password' && (
           <AuthPages mode="forgot-password" onNavigate={navigate} />
         )}
 

@@ -7,7 +7,7 @@ export default defineConfig(() => {
   return {
     root: path.resolve(__dirname, 'frontend'),
     base: process.env.VITE_BASE_PATH || '/',
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss({ optimize: false })],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, 'frontend/src'),

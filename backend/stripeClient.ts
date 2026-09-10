@@ -1,7 +1,7 @@
 import Stripe from 'stripe';
 import { StripeSync } from 'stripe-replit-sync';
 
-async function getStripeCredentials(): Promise<{ secretKey: string; webhookSecret?: string }> {
+export async function getStripeCredentials(): Promise<{ secretKey: string; publishableKey?: string; webhookSecret?: string }> {
   const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
   const xReplitToken = process.env.REPL_IDENTITY
     ? `repl ${process.env.REPL_IDENTITY}`
@@ -17,7 +17,17 @@ async function getStripeCredentials(): Promise<{ secretKey: string; webhookSecre
   const data = await response.json() as any;
   const settings = data.items?.[0]?.settings;
   if (!settings?.secret_key) throw new Error('Stripe is connected but no secret key is available');
-  return { secretKey: settings.secret_key, webhookSecret: settings.webhook_secret };
+  return {
+    secretKey: settings.secret_key,
+    publishableKey: settings.publishable_key || settings.publishableKey,
+    webhookSecret: settings.webhook_secret,
+  };
+}
+
+export async function getStripePublishableKey() {
+  const { publishableKey } = await getStripeCredentials();
+  if (!publishableKey) throw new Error('Stripe is connected but no publishable key is available');
+  return publishableKey;
 }
 
 export async function getUncachableStripeClient() {

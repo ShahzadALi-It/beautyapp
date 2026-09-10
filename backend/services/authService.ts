@@ -77,7 +77,64 @@ export async function getUserById(id: string) {
 
 export async function authenticate(email: string, password: string) {
   const row = await findUserByEmail(email);
-  if (!row || row.status !== 'active' || !(await verifyPassword(password, row.passwordHash))) return null;
+  if (!row || row.status !== 'active' || !row.passwordHash || !(await verifyPassword(password, row.passwordHash))) return null;
+  return publicUser(row);
+}
+
+export async function findUserByAuthProviderId(authProviderId: string) {
+  const [row] = await db.select().from(users).where(eq(users.authProviderId, authProviderId)).limit(1);
+  return row || null;
+}
+
+export async function syncClerkUser(input: {
+  id: string;
+  email: string;
+  firstName?: string | null;
+  lastName?: string | null;
+}) {
+  const providerId = input.id.trim();
+  const email = input.email.trim().toLowerCase();
+  if (!providerId || !email) throw new Error('Clerk user is missing an id or email address');
+
+  const existingByProvider = await findUserByAuthProviderId(providerId);
+  if (existingByProvider) {
+    const [row] = await db.update(users).set({
+      email,
+      firstName: input.firstName || existingByProvider.firstName,
+      lastName: input.lastName || existingByProvider.lastName,
+      updatedAt: new Date(),
+    }).where(eq(users.id, existingByProvider.id)).returning();
+    return publicUser(row);
+  }
+
+  // Match existing password accounts by email so staff roles and order history
+  // survive the first Google/Clerk sign-in.
+  const existingByEmail = await findUserByEmail(email);
+  if (existingByEmail) {
+    const [row] = await db.update(users).set({
+      authProviderId: providerId,
+      firstName: input.firstName || existingByEmail.firstName,
+      lastName: input.lastName || existingByEmail.lastName,
+      updatedAt: new Date(),
+    }).where(eq(users.id, existingByEmail.id)).returning();
+    return publicUser(row);
+  }
+
+  const now = new Date();
+  const id = `user_${randomBytes(8).toString('hex')}`;
+  const [row] = await db.insert(users).values({
+    id,
+    email,
+    passwordHash: null,
+    authProviderId: providerId,
+    firstName: input.firstName || email.split('@')[0],
+    lastName: input.lastName || 'Member',
+    role: 'customer',
+    status: 'active',
+    data: { id, email, createdAt: now.toISOString(), updatedAt: now.toISOString() },
+    createdAt: now,
+    updatedAt: now,
+  }).returning();
   return publicUser(row);
 }
 

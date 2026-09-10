@@ -1,14 +1,36 @@
 import { Router } from 'express';
+import { calculateOrderTotals } from '../services/catalogService.js';
+import { getStripePublishableKey } from '../stripeClient.js';
 import { createPaymentIntent } from '../services/stripeService.js';
 import { processStripeWebhook } from '../webhookHandlers.js';
+import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
-router.post('/create-payment-intent', async (req, res, next) => {
+router.get('/payment-config', async (_req, res, next) => {
   try {
-    const amount = Math.round(Number(req.body.amount) * 100);
-    const paymentIntent = await createPaymentIntent(amount, String(req.body.currency || 'usd'), req.body.metadata || {});
-    res.json({ success: true, data: { clientSecret: paymentIntent.client_secret, paymentIntentId: paymentIntent.id, amount: paymentIntent.amount, currency: paymentIntent.currency } });
+    res.json({ success: true, data: { publishableKey: await getStripePublishableKey() } });
+  } catch (error) { next(error); }
+});
+
+router.post('/create-payment-intent', requireAuth, async (req, res, next) => {
+  try {
+    const totals = await calculateOrderTotals(req.body);
+    const paymentIntent = await createPaymentIntent(
+      Math.round(totals.totalAmount * 100),
+      String(req.body.currency || 'usd'),
+      { userId: req.user!.id },
+    );
+    res.json({
+      success: true,
+      data: {
+        clientSecret: paymentIntent.client_secret,
+        paymentIntentId: paymentIntent.id,
+        amount: paymentIntent.amount,
+        currency: paymentIntent.currency,
+        totals,
+      },
+    });
   } catch (error) { next(error); }
 });
 

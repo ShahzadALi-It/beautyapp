@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import {
-  createOrder, deleteEntity, deleteProduct, getEntity, getProduct, getSettings,
+  calculateOrderTotals, createOrder, deleteEntity, deleteProduct, getEntity, getProduct, getSettings,
   isEntityName, listEntity, listProducts, saveSettings, updateOrder,
   upsertEntity, upsertProduct,
 } from '../services/catalogService.js';
 import { requireAuth, requireStaff } from '../middleware/auth.js';
+import { getPaymentIntent } from '../services/stripeService.js';
 
 const router = Router();
 const publicEntities = new Set(['categories', 'collections', 'banners', 'homepageSections', 'coupons', 'reviews', 'blogPosts', 'inventoryLogs']);
@@ -54,7 +55,27 @@ router.get('/orders', requireAuth, async (req, res, next) => {
 
 router.post('/orders', async (req, res, next) => {
   try {
-    const payload = req.user ? { ...req.body, userId: req.user.id, customerEmail: req.user.email } : req.body;
+    if (!req.user) return res.status(401).json({ success: false, error: 'Authentication required' });
+    const stripePaymentIntentId = String(req.body.stripePaymentIntentId || req.body.paymentIntentId || '');
+    const paymentIntent = await getPaymentIntent(stripePaymentIntentId);
+    if (paymentIntent.status !== 'succeeded') return res.status(402).json({ success: false, error: 'Payment has not succeeded' });
+    const totals = await calculateOrderTotals({
+      items: req.body.items,
+      couponCode: req.body.couponCode,
+      shippingMethod: req.body.shippingMethod === 'Priority Express 2-Day' ? 'express' : 'standard',
+    });
+    if (paymentIntent.amount !== Math.round(totals.totalAmount * 100)) {
+      return res.status(409).json({ success: false, error: 'Cart pricing changed. Please review your order and try again.' });
+    }
+    const payload = {
+      ...req.body,
+      userId: req.user.id,
+      customerEmail: req.user.email,
+      stripePaymentIntentId,
+      ...totals,
+      totalAmount: totals.totalAmount,
+      status: 'paid',
+    };
     res.status(201).json({ success: true, data: await createOrder(payload) });
   } catch (error) { next(error); }
 });
@@ -88,18 +109,6 @@ router.get('/:entity/:id', async (req, res, next) => {
     if (!publicEntities.has(entity) || !isEntityName(entity)) return res.status(404).json({ success: false, error: 'Resource not found' });
     const data = await getEntity(entity as any, req.params.id);
     if (!data) return res.status(404).json({ success: false, error: 'Resource not found' });
-    res.json({ success: true, data });
-  } catch (error) { next(error); }
-});
-
-router.post('/orders', async (req, res, next) => {
-  try { res.status(201).json({ success: true, data: await createOrder(req.body) }); } catch (error) { next(error); }
-});
-
-router.patch('/orders/:id', requireStaff, async (req, res, next) => {
-  try {
-    const data = await updateOrder(req.params.id, req.body);
-    if (!data) return res.status(404).json({ success: false, error: 'Order not found' });
     res.json({ success: true, data });
   } catch (error) { next(error); }
 });

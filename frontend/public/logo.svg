@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96" role="img" aria-labelledby="title desc">
+  <title id="title">PURELIS</title>
+  <desc id="desc">PURELIS botanical skincare</desc>
+  <rect width="320" height="96" rx="16" fill="#FAF8F5"/>
+  <path d="M43 48c10-18 26-25 42-22-7 15-18 26-36 29M46 64c14-15 24-22 39-28" fill="none" stroke="#1C3829" stroke-width="4" stroke-linecap="round"/>
+  <text x="102" y="53" fill="#1C3829" font-family="Georgia,serif" font-size="34" font-weight="700" letter-spacing="7">PURELIS</text>
+  <text x="104" y="73" fill="#5E6E64" font-family="Arial,sans-serif" font-size="9" letter-spacing="5">BOTANICAL SKINCARE</text>
+</svg>

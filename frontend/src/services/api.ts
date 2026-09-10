@@ -129,7 +129,18 @@ export const api = {
   getCurrentUser: () => apirequest<User | null>('auth/me', { suppressToast: true }),
   logout: () => apirequest<null>('auth/logout', { method: 'POST', suppressToast: true }),
   updateProfile: (updates: Partial<User>) => apirequest<User>('auth/profile', { method: 'PATCH', body: JSON.stringify(updates), successMessage: 'Profile updated' }),
-  createStripePaymentIntent: (amount: number, currency = 'usd') =>
-    apirequest<{ clientSecret: string; paymentIntentId: string }>('create-payment-intent', { method: 'POST', body: JSON.stringify({ amount, currency }) }),
+  getPaymentConfig: () => apirequest<{ publishableKey: string }>('payment-config', { suppressToast: true }),
+  createStripePaymentIntent: (
+    items: Array<{ productId: string; variantId?: string; quantity: number }>,
+    couponCode?: string,
+    shippingMethod?: string,
+    currency = 'usd',
+  ) => apirequest<{
+    clientSecret: string;
+    paymentIntentId: string;
+    amount: number;
+    currency: string;
+    totals: { items: any[]; subtotal: number; discountAmount: number; shippingAmount: number; taxAmount: number; totalAmount: number; couponCode?: string };
+  }>('create-payment-intent', { method: 'POST', body: JSON.stringify({ items, couponCode, shippingMethod, currency }) }),
   sendOrderEmail: (body: unknown) => apirequest('send-order-email', { method: 'POST', body: JSON.stringify(body), suppressToast: true }),
 };

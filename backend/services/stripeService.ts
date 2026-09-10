@@ -16,3 +16,9 @@ export async function createStripeCustomer(email: string, userId: string) {
   const stripe = await getUncachableStripeClient();
   return stripe.customers.create({ email, metadata: { userId } });
 }
+
+export async function getPaymentIntent(id: string) {
+  if (!id) throw new Error('Payment intent is required');
+  const stripe = await getUncachableStripeClient();
+  return stripe.paymentIntents.retrieve(id);
+}

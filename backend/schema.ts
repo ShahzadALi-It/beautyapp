@@ -21,7 +21,8 @@ const entityColumns = {
 export const users = pgTable('users', {
   ...entityColumns,
   email: text('email').notNull(),
-  passwordHash: text('password_hash').notNull(),
+  passwordHash: text('password_hash'),
+  authProviderId: text('auth_provider_id'),
   firstName: text('first_name').notNull().default(''),
   lastName: text('last_name').notNull().default(''),
   role: text('role').notNull().default('customer'),
@@ -29,6 +30,7 @@ export const users = pgTable('users', {
   stripeCustomerId: text('stripe_customer_id'),
 }, (table) => ({
   emailIdx: uniqueIndex('users_email_idx').on(table.email),
+  authProviderIdx: uniqueIndex('users_auth_provider_idx').on(table.authProviderId),
   roleIdx: index('users_role_idx').on(table.role),
 }));
 

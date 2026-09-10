@@ -40,7 +40,7 @@ export const sendOrderConfirmationEmail = async ({
         </div>
         <h3 style="font-size: 15px; color: #1C3829; margin-top: 16px;">Purchased Items (${items?.length || 0}):</h3>
         <ul style="padding-left: 20px; font-size: 13px; color: #3E5244;">
-          ${(items || []).map((i: any) => `<li style="margin-bottom: 6px;"><strong>${i.name}</strong> (Qty: ${i.quantity}) — $${Number(i.price).toFixed(2)}</li>`).join('')}
+          ${(items || []).map((i: any) => `<li style="margin-bottom: 6px;"><strong>${i.productName || i.name || 'PURELIS product'}</strong> (Qty: ${i.quantity}) — $${Number(i.totalPrice ?? i.price ?? 0).toFixed(2)}</li>`).join('')}
         </ul>
         <p style="margin-top: 24px; font-size: 11px; color: #7A8A7F; border-top: 1px solid #EAE5DA; padding-top: 12px;">
           PURELIS Skincare & Home • SOC2 Type I Compliant Secure Checkout • Support: concierge@purelis.com

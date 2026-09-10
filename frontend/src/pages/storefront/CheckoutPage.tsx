@@ -1,4 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { Elements, CardElement, useElements, useStripe } from '@stripe/react-stripe-js';
+import { loadStripe } from '@stripe/stripe-js';
+import type { StripeCardElement } from '@stripe/stripe-js';
 import { 
   CreditCard, ShieldCheck, Lock, CheckCircle2, 
   Truck, ArrowLeft, Tag, Sparkles, Building2, User 
@@ -17,7 +20,7 @@ interface Props {
   onNavigateToCart: () => void;
 }
 
-export const CheckoutPage: React.FC<Props> = ({
+const CheckoutForm: React.FC<Props> = ({
   settings,
   onNavigateToConfirmation,
   onNavigateToCart
@@ -35,6 +38,8 @@ export const CheckoutPage: React.FC<Props> = ({
   
   const { currentUser } = useAuth();
   const { showToast } = useToast();
+  const stripe = useStripe();
+  const elements = useElements();
 
   const [email, setEmail] = useState(currentUser?.email || '');
   const [phone, setPhone] = useState(currentUser?.phone || '');
@@ -53,9 +58,6 @@ export const CheckoutPage: React.FC<Props> = ({
   const [shippingMethod, setShippingMethod] = useState<'standard' | 'express'>('standard');
   
   // Card details
-  const [cardNumber, setCardNumber] = useState('4242 •••• •••• 4242');
-  const [cardExpiry, setCardExpiry] = useState('12/28');
-  const [cardCvc, setCardCvc] = useState('888');
   const [cardHolder, setCardHolder] = useState(`${currentUser?.firstName || 'Amelia'} ${currentUser?.lastName || 'Chen'}`);
   const [sameAsShipping, setSameAsShipping] = useState(true);
 
@@ -117,27 +119,57 @@ export const CheckoutPage: React.FC<Props> = ({
     setProcessing(true);
 
     try {
-      // Simulate Stripe Tokenization & Payment Intent confirmation
+      if (!stripe || !elements) throw new Error('Secure payment form is still loading');
+      const cardElement = elements.getElement(CardElement) as StripeCardElement | null;
+      if (!cardElement) throw new Error('Please enter your card details');
+      const payment = await api.createStripePaymentIntent(
+        cart.map((item) => ({ productId: item.productId, variantId: item.variantId, quantity: item.quantity })),
+        appliedCoupon?.code,
+        shippingMethod,
+      );
+      const confirmation = await stripe.confirmCardPayment(payment.clientSecret, {
+        payment_method: {
+          card: cardElement,
+          billing_details: {
+            name: cardHolder,
+            email,
+            phone,
+            address: {
+              line1: shippingAddress.address1,
+              line2: shippingAddress.address2,
+              city: shippingAddress.city,
+              state: shippingAddress.state,
+              postal_code: shippingAddress.postalCode,
+              country: shippingAddress.country === 'United States' ? 'US' : undefined,
+            },
+          },
+        },
+      });
+      if (confirmation.error) throw new Error(confirmation.error.message || 'Card payment failed');
+      if (!confirmation.paymentIntent || confirmation.paymentIntent.status !== 'succeeded') {
+        throw new Error('Payment requires additional confirmation before the order can be placed');
+      }
+
       const orderPayload: Partial<Order> = {
         customerId: currentUser?.id,
         customerName: `${shippingAddress.firstName} ${shippingAddress.lastName}`,
         customerEmail: email,
-        items: cart,
-        subtotal,
-        discountAmount,
-        shippingAmount: calculatedShipping,
-        taxAmount: calculatedTax,
-        totalAmount: finalTotal,
-        couponCode: appliedCoupon?.code,
+        items: payment.totals.items,
+        subtotal: payment.totals.subtotal,
+        discountAmount: payment.totals.discountAmount,
+        shippingAmount: payment.totals.shippingAmount,
+        taxAmount: payment.totals.taxAmount,
+        totalAmount: payment.totals.totalAmount,
+        couponCode: payment.totals.couponCode,
         shippingAddress,
         billingAddress: shippingAddress,
         shippingMethod: shippingMethod === 'express' ? 'Priority Express 2-Day' : 'Standard Carbon-Neutral',
         paymentMethod: 'stripe_credit_card',
         paymentDetails: {
-          last4: cardNumber.slice(-4) || '4242',
-          brand: 'Visa / Stripe Token',
-          transactionId: `tx_${Date.now()}`
-        }
+          brand: confirmation.paymentIntent.payment_method_types?.[0] || 'card',
+          transactionId: confirmation.paymentIntent.id,
+        },
+        stripePaymentIntentId: confirmation.paymentIntent.id,
       };
 
       const createdOrder = await api.createOrder(orderPayload);
@@ -151,8 +183,8 @@ export const CheckoutPage: React.FC<Props> = ({
         await api.sendOrderEmail({
             customerEmail: email,
             orderNumber: createdOrder.orderNumber,
-            totalAmount: finalTotal,
-            items: cart
+            totalAmount: payment.totals.totalAmount,
+            items: payment.totals.items
         });
       } catch (mailErr) {
         console.error('Email dispatch error:', mailErr);
@@ -441,53 +473,23 @@ export const CheckoutPage: React.FC<Props> = ({
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-[11px] font-bold uppercase text-stone-600 block mb-1">Card Number</label>
-                  <input
-                    type="text"
-                    required
-                    value={cardNumber}
-                    onChange={(e) => setCardNumber(e.target.value)}
-                    placeholder="4242 4242 4242 4242"
-                    className="w-full text-xs p-3 rounded-lg border border-[#DDD5C7] bg-white font-mono"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[11px] font-bold uppercase text-stone-600 block mb-1">Expires (MM/YY)</label>
-                    <input
-                      type="text"
-                      required
-                      value={cardExpiry}
-                      onChange={(e) => setCardExpiry(e.target.value)}
-                      placeholder="12/28"
-                      className="w-full text-xs p-3 rounded-lg border border-[#DDD5C7] bg-white font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-bold uppercase text-stone-600 block mb-1">CVC / CVV</label>
-                    <input
-                      type="text"
-                      required
-                      value={cardCvc}
-                      onChange={(e) => setCardCvc(e.target.value)}
-                      placeholder="888"
-                      className="w-full text-xs p-3 rounded-lg border border-[#DDD5C7] bg-white font-mono"
-                    />
-                  </div>
-                </div>
+                 <div>
+                   <label className="text-[11px] font-bold uppercase text-stone-600 block mb-1">Card Details</label>
+                   <div className="w-full text-xs p-3 rounded-lg border border-[#DDD5C7] bg-white">
+                     <CardElement options={{ style: { base: { fontSize: '14px', color: '#1D2B22', '::placeholder': { color: '#7A8A7F' } } } }} />
+                   </div>
+                 </div>
 
                 <div>
                   <label className="text-[11px] font-bold uppercase text-stone-600 block mb-1">Cardholder Full Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={cardHolder}
-                    onChange={(e) => setCardHolder(e.target.value)}
-                    placeholder="Amelia Chen"
-                    className="w-full text-xs p-3 rounded-lg border border-[#DDD5C7] bg-white"
-                  />
+                 <input
+                   type="text"
+                   required
+                   value={cardHolder}
+                   onChange={(e) => setCardHolder(e.target.value)}
+                   placeholder="Amelia Chen"
+                   className="w-full text-xs p-3 rounded-lg border border-[#DDD5C7] bg-white"
+                 />
                 </div>
               </div>
 
@@ -590,5 +592,21 @@ export const CheckoutPage: React.FC<Props> = ({
 
       </div>
     </div>
+  );
+};
+
+export const CheckoutPage: React.FC<Props> = (props) => {
+  const [stripePromise, setStripePromise] = useState<ReturnType<typeof loadStripe> | null>(null);
+
+  useEffect(() => {
+    api.getPaymentConfig()
+      .then(({ publishableKey }) => setStripePromise(loadStripe(publishableKey)))
+      .catch(() => setStripePromise(null));
+  }, []);
+
+  return (
+    <Elements stripe={stripePromise}>
+      <CheckoutForm {...props} />
+    </Elements>
   );
 };
